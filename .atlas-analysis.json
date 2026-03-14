@@ -1,0 +1,62 @@
+{
+  "projectType": "saas",
+  "projectName": "Hadat API",
+  "projectDescription": "A Laravel-based event management SaaS API platform with Sanctum authentication and queue-driven background processing.",
+  "theme": "sequoia",
+  "primaryColor": "#F53003",
+  "lightColor": "#FFF2F2",
+  "darkColor": "#1D0002",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart", "installation"]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": ["concepts/architecture", "concepts/authentication", "concepts/events"]
+          },
+          {
+            "group": "Guides",
+            "pages": ["guides/environment-setup", "guides/database", "guides/queue-jobs", "guides/deployment"]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api-reference/overview", "api-reference/authentication"]
+          },
+          {
+            "group": "Endpoints",
+            "pages": ["api-reference/users", "api-reference/events"]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Laravel Sanctum token-based API authentication",
+    "Event management SaaS platform",
+    "Queue-driven background job processing",
+    "MySQL-backed persistent storage",
+    "RESTful API architecture",
+    "User registration and session management"
+  ],
+  "publicApiSurface": [
+    "POST /api/login - Authenticate and obtain access token",
+    "POST /api/register - Create a new user account",
+    "POST /api/logout - Revoke current access token",
+    "GET /api/user - Retrieve authenticated user profile",
+    "GET /api/events - List all events",
+    "POST /api/events - Create a new event",
+    "GET /api/events/{id} - Retrieve a specific event",
+    "PUT /api/events/{id} - Update an event",
+    "DELETE /api/events/{id} - Delete an event"
+  ]
+}
