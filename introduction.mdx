@@ -1,0 +1,75 @@
+---
+title: "Introduction"
+description: "Hadat API — a Laravel-powered event management SaaS platform"
+---
+
+# Welcome to Hadat API
+
+Hadat API is a robust event management SaaS platform built on Laravel 12. It provides a secure, RESTful API that enables you to create, manage, and track events at scale — with built-in authentication, background job processing, and a MySQL-backed data layer.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get up and running in under 5 minutes with a working API setup
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Step-by-step environment and dependency configuration
+  </Card>
+  <Card title="Authentication" icon="shield-check" href="/concepts/authentication">
+    Understand Sanctum token-based auth and how to secure your API requests
+  </Card>
+  <Card title="API Reference" icon="code" href="/api-reference/overview">
+    Explore every endpoint with request/response schemas and examples
+  </Card>
+</CardGroup>
+
+## What is Hadat API?
+
+Hadat API is the backend service powering the Hadat event management platform. It exposes a RESTful API secured via [Laravel Sanctum](https://laravel.com/docs/sanctum) personal access tokens. Consumers of this API can:
+
+- **Register and authenticate** users with secure token issuance
+- **Create and manage events** — including details, scheduling, and metadata
+- **Process background work** through a database-backed queue for non-blocking operations
+- **Scale reliably** on any PHP 8.2+ hosting environment with MySQL
+
+## Key features
+
+<CardGroup cols={3}>
+  <Card title="Sanctum Auth" icon="key">
+    Personal access tokens with configurable expiry and ability scoping
+  </Card>
+  <Card title="Event Management" icon="calendar">
+    Full CRUD lifecycle for events with user ownership
+  </Card>
+  <Card title="Queue Jobs" icon="list-check">
+    Database-backed async job processing via Laravel queues
+  </Card>
+  <Card title="MySQL Storage" icon="database">
+    Relational data model with optimised migrations and indexes
+  </Card>
+  <Card title="RESTful Design" icon="arrows-left-right">
+    Clean, predictable resource-oriented API following REST conventions
+  </Card>
+  <Card title="Laravel 12" icon="code-branch">
+    Built on the latest Laravel framework with PHP 8.2+ compatibility
+  </Card>
+</CardGroup>
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Laravel 12 |
+| Language | PHP 8.2+ |
+| Authentication | Laravel Sanctum 4.x |
+| Database | MySQL 8.x |
+| Queue driver | Database |
+| Cache store | Database |
+| Session driver | Database |
+| Build tool | Vite |
+
+## How to navigate these docs
+
+- **Get Started** — Install the project, configure your environment, and make your first API request
+- **Core Concepts** — Understand the architecture, authentication model, and event data model
+- **Guides** — Practical walkthroughs for database setup, job queues, and production deployment
+- **API Reference** — Complete endpoint documentation with parameters, responses, and curl examples

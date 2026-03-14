@@ -1,0 +1,220 @@
+---
+title: 'Events'
+description: 'What an event is in the Hadat platform, how events move through their lifecycle, and which API endpoints you use to create and manage them.'
+keywords: ['events', 'event management', 'crud', 'lifecycle', 'api endpoints']
+---
+
+An **event** is the primary resource in the Hadat platform. It represents a real-world occasion — a conference, workshop, meetup, or any gathering — that a user creates, publishes, and manages through the API.
+
+## What an event contains
+
+Each event belongs to the authenticated user who created it and exposes the following fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Auto-incrementing primary key |
+| `user_id` | integer | ID of the owning user |
+| `title` | string | Name of the event |
+| `description` | text, nullable | Full description or agenda |
+| `start_at` | datetime | When the event begins |
+| `end_at` | datetime, nullable | When the event ends |
+| `location` | string, nullable | Physical address or online meeting URL |
+| `capacity` | integer, nullable | Maximum number of attendees; `null` means unlimited |
+| `status` | enum | Current state: `draft`, `published`, or `archived` |
+| `created_at` | timestamp | When the record was created |
+| `updated_at` | timestamp | When the record was last modified |
+
+A typical event object looks like this:
+
+```json
+{
+  "id": 42,
+  "user_id": 7,
+  "title": "Laravel & Coffee — March Meetup",
+  "description": "Monthly informal meetup for Laravel developers. All skill levels welcome.",
+  "start_at": "2026-03-28T18:00:00.000000Z",
+  "end_at": "2026-03-28T20:00:00.000000Z",
+  "location": "The Workshop, 14 Rue de Rivoli, Paris",
+  "capacity": 40,
+  "status": "published",
+  "created_at": "2026-03-14T09:12:34.000000Z",
+  "updated_at": "2026-03-14T09:15:00.000000Z"
+}
+```
+
+## Event lifecycle
+
+An event moves through three states from creation to completion:
+
+<CardGroup cols={3}>
+  <Card title="Draft" icon="pencil">
+    The event has been created but is not yet visible to the public. Use this state while you are still filling in details, confirming the venue, or waiting for approval.
+  </Card>
+  <Card title="Published" icon="circle-check">
+    The event is live and visible. Attendees can discover and register for it. Transition to this state when you are ready to accept registrations.
+  </Card>
+  <Card title="Archived" icon="archive">
+    The event has concluded or been cancelled. Archived events are retained for reporting and history but are no longer promoted to new attendees.
+  </Card>
+</CardGroup>
+
+The typical progression is:
+
+```
+draft → published → archived
+```
+
+You can move an event back from `published` to `draft` if you need to take it offline temporarily, or directly to `archived` at any point.
+
+## Event ownership
+
+Every event is associated with the user who created it via the `user_id` foreign key. The API enforces ownership — you can only read, update, or delete events that belong to your account.
+
+<Note>
+All event endpoints require a valid `Authorization: Bearer {token}` header. Unauthenticated requests receive a `401 Unauthorized` response. See [Authentication](/concepts/authentication) to learn how to obtain a token.
+</Note>
+
+## API surface
+
+### List events
+
+```bash
+GET /api/events
+```
+
+Returns a paginated list of events belonging to the authenticated user.
+
+**Response:**
+
+```json
+{
+  "data": [
+    {
+      "id": 42,
+      "title": "Laravel & Coffee — March Meetup",
+      "status": "published",
+      "start_at": "2026-03-28T18:00:00.000000Z"
+    }
+  ],
+  "links": { "first": "...", "last": "...", "prev": null, "next": null },
+  "meta": { "current_page": 1, "total": 1 }
+}
+```
+
+### Create an event
+
+```bash
+POST /api/events
+```
+
+**Request body:**
+
+```json
+{
+  "title": "Laravel & Coffee — March Meetup",
+  "description": "Monthly informal meetup for Laravel developers.",
+  "start_at": "2026-03-28T18:00:00Z",
+  "end_at": "2026-03-28T20:00:00Z",
+  "location": "The Workshop, 14 Rue de Rivoli, Paris",
+  "capacity": 40,
+  "status": "draft"
+}
+```
+
+Returns the newly created event object with HTTP `201 Created`.
+
+### Get a single event
+
+```bash
+GET /api/events/{id}
+```
+
+Returns the full event object for the given ID. Returns `404 Not Found` if the event does not exist or does not belong to the authenticated user.
+
+### Update an event
+
+```bash
+PUT /api/events/{id}
+```
+
+Send only the fields you want to change. Partial updates (PATCH semantics) are supported.
+
+**Example — publishing a draft event:**
+
+```json
+{
+  "status": "published"
+}
+```
+
+Returns the updated event object.
+
+### Delete an event
+
+```bash
+DELETE /api/events/{id}
+```
+
+Permanently deletes the event. Returns HTTP `204 No Content` on success.
+
+<Warning>
+Deletion is permanent. Consider transitioning the event to `archived` status instead if you want to retain the record for reporting purposes.
+</Warning>
+
+## Full curl examples
+
+<CodeGroup>
+
+```bash List events
+curl -X GET https://your-app.test/api/events \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue"
+```
+
+```bash Create event
+curl -X POST https://your-app.test/api/events \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue" \
+  -d '{
+    "title": "Laravel & Coffee — March Meetup",
+    "description": "Monthly informal meetup for Laravel developers.",
+    "start_at": "2026-03-28T18:00:00Z",
+    "end_at": "2026-03-28T20:00:00Z",
+    "location": "The Workshop, 14 Rue de Rivoli, Paris",
+    "capacity": 40,
+    "status": "draft"
+  }'
+```
+
+```bash Update event
+curl -X PUT https://your-app.test/api/events/42 \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue" \
+  -d '{"status": "published"}'
+```
+
+```bash Delete event
+curl -X DELETE https://your-app.test/api/events/42 \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue"
+```
+
+</CodeGroup>
+
+## Authentication requirements
+
+Every event endpoint requires authentication. The table below summarises the requirements:
+
+| Endpoint | Method | Auth required | Ownership check |
+|---|---|---|---|
+| `/api/events` | GET | Yes | Returns only the authenticated user's events |
+| `/api/events` | POST | Yes | Event is assigned to the authenticated user |
+| `/api/events/{id}` | GET | Yes | Yes — returns 404 for other users' events |
+| `/api/events/{id}` | PUT | Yes | Yes — returns 403 or 404 for other users' events |
+| `/api/events/{id}` | DELETE | Yes | Yes — returns 403 or 404 for other users' events |
+
+<Tip>
+All API requests should include `Accept: application/json` alongside the `Authorization` header. This ensures Laravel returns JSON error responses (e.g., validation errors) rather than HTML.
+</Tip>

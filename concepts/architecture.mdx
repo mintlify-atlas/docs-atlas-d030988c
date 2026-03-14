@@ -1,0 +1,136 @@
+---
+title: 'Architecture'
+description: 'How the Hadat API is structured — from the Laravel 12 MVC framework to the request lifecycle, directory layout, and supporting infrastructure.'
+keywords: ['architecture', 'laravel', 'mvc', 'request lifecycle', 'queue', 'cache', 'sanctum']
+---
+
+Hadat is a Laravel 12 application that follows the Model-View-Controller (MVC) pattern. All client-facing functionality is exposed through a JSON API. This page explains how the pieces fit together so you can navigate the codebase and understand how a request flows from the client to the database and back.
+
+## Laravel 12 MVC overview
+
+Laravel organises your application into three distinct responsibilities:
+
+- **Models** represent your database tables and business logic. They live in `app/Models/` and extend Eloquent, Laravel's ORM.
+- **Controllers** receive HTTP requests, delegate work to models or services, and return responses. They live in `app/Http/Controllers/`.
+- **Views** render output. For a pure API, responses are JSON rather than Blade templates.
+
+<Note>
+Hadat is an API-first project. The `resources/views/` directory exists but is only used for the default Laravel welcome page. All meaningful output is JSON.
+</Note>
+
+## Request lifecycle
+
+Every HTTP request to the API follows this path:
+
+<Steps>
+  <Step title="HTTP request arrives">
+    The web server (Apache or Nginx) passes the request to `public/index.php`, which bootstraps the Laravel application.
+  </Step>
+  <Step title="Middleware pipeline">
+    Laravel runs the request through its global middleware stack. For API routes this includes the `api` middleware group, which applies rate limiting and sets the `Accept: application/json` expectation. Sanctum's token guard runs here for protected routes.
+  </Step>
+  <Step title="Route matching">
+    The router checks `routes/api.php` (and `routes/web.php` for browser routes) to find a matching route definition.
+  </Step>
+  <Step title="Controller action">
+    The matched controller method is invoked. Controllers in `app/Http/Controllers/` handle validation, call Eloquent models, and coordinate any queued jobs.
+  </Step>
+  <Step title="Model and database">
+    Eloquent models in `app/Models/` execute queries against the MySQL database. Results are returned as model instances or collections.
+  </Step>
+  <Step title="Response">
+    The controller returns a JSON response. Laravel serialises the data and sends it back through the middleware stack to the client.
+  </Step>
+</Steps>
+
+## Directory structure
+
+| Path | Purpose |
+|---|---|
+| `app/Models/` | Eloquent models — each file maps to a database table |
+| `app/Http/Controllers/` | Request handlers; one class per resource |
+| `app/Http/Middleware/` | Request/response filters (auth, throttle, CORS) |
+| `routes/api.php` | API route definitions |
+| `routes/web.php` | Browser/SPA route definitions |
+| `database/migrations/` | Versioned schema changes run with `php artisan migrate` |
+| `database/seeders/` | Seed scripts for populating test data |
+| `config/` | Application configuration files (sanctum.php, database.php, queue.php, …) |
+| `resources/` | Frontend assets and Blade views (minimal in an API project) |
+| `storage/` | Logs, file uploads, compiled views, and framework cache |
+| `tests/` | PHPUnit feature and unit tests |
+
+## Key architecture components
+
+<CardGroup cols={2}>
+  <Card title="Controllers" icon="code">
+    All controllers extend the abstract `App\Http\Controllers\Controller` base class. This keeps shared behaviour (response formatting, authorisation helpers) in one place.
+  </Card>
+  <Card title="Eloquent models" icon="database">
+    Models use Laravel's Eloquent ORM. The `User` model declares `$fillable` and `$hidden` properties and uses `HasFactory` and `Notifiable` traits. Password values are automatically hashed via the `casts` method.
+  </Card>
+  <Card title="Migrations" icon="table">
+    Schema changes are committed as migration files in `database/migrations/`. Run `php artisan migrate` to apply them. All core tables — users, sessions, cache, jobs, and personal_access_tokens — are created this way.
+  </Card>
+  <Card title="Sanctum" icon="lock">
+    Authentication is handled by Laravel Sanctum 4.3. It issues personal access tokens stored in the `personal_access_tokens` table and optionally supports cookie-based SPA authentication.
+  </Card>
+</CardGroup>
+
+## Queue architecture
+
+Hadat uses the **database** queue driver (`QUEUE_CONNECTION=database` in `.env`). Queued jobs are persisted in three tables created by the jobs migration:
+
+| Table | Purpose |
+|---|---|
+| `jobs` | Pending and reserved jobs with queue name, serialised payload, attempt count, and timestamps |
+| `job_batches` | Groups of related jobs dispatched together via `Bus::batch()` |
+| `failed_jobs` | Jobs that exhausted their retry attempts, with the serialised exception for debugging |
+
+The queue worker is started with:
+
+```bash
+php artisan queue:listen --tries=1
+```
+
+During development the `composer dev` script starts the worker alongside the HTTP server and Vite automatically.
+
+<Note>
+Using the database driver means no Redis or external message broker is required. For high-throughput production workloads, switching `QUEUE_CONNECTION` to `redis` is straightforward without changing any application code.
+</Note>
+
+## Cache layer
+
+Caching uses the **database** store (`CACHE_STORE=database`). Two tables are created by the cache migration:
+
+| Table | Purpose |
+|---|---|
+| `cache` | Key-value pairs with an integer Unix-timestamp expiry |
+| `cache_locks` | Atomic locks used by `Cache::lock()` to prevent race conditions |
+
+You can swap to Redis by setting `CACHE_STORE=redis` and configuring `REDIS_HOST` in `.env` — no code changes needed.
+
+## Session management
+
+Sessions use the **database** driver (`SESSION_DRIVER=database`, `SESSION_LIFETIME=120` minutes). The `sessions` table is created alongside the `users` table in the first migration:
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | string (PK) | Session identifier |
+| `user_id` | foreign ID, nullable | Links the session to an authenticated user |
+| `ip_address` | string(45), nullable | Client IP address |
+| `user_agent` | text, nullable | Client user-agent string |
+| `payload` | longtext | Serialised session data |
+| `last_activity` | integer, indexed | Unix timestamp of last activity |
+
+## Authentication layer
+
+Sanctum provides two authentication modes. Hadat's API uses **token-based authentication**:
+
+1. A user registers or logs in and receives a plain-text token.
+2. The token is stored in the client (e.g., local storage or a secure cookie).
+3. Every subsequent API request includes the token in the `Authorization: Bearer {token}` header.
+4. Sanctum hashes and validates the token against the `personal_access_tokens` table.
+
+For SPA clients served from the same domain, Sanctum also supports **cookie-based stateful authentication**. Stateful domains are configured via `SANCTUM_STATEFUL_DOMAINS` in `.env` and the `stateful` array in `config/sanctum.php`.
+
+See [Authentication](/concepts/authentication) for the full token flow.

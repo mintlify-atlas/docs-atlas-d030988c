@@ -1,0 +1,159 @@
+---
+title: "Queue and jobs"
+description: "Configure and run the Laravel database queue to process background jobs in Hadat API."
+keywords: ["queue", "jobs", "background processing", "worker", "laravel", "hadat"]
+---
+
+Hadat API uses Laravel's queue system to handle time-consuming work — such as sending emails, processing event data, or invoking external APIs — outside of the HTTP request cycle. This keeps API responses fast and avoids timeouts.
+
+## How queues work in Hadat
+
+When the application dispatches a job, Laravel serializes it and writes a row to the `jobs` table (set by `QUEUE_CONNECTION=database` in `.env`). A separate queue worker process reads from that table and executes the job asynchronously.
+
+<Note>
+All three queue-related tables — `jobs`, `job_batches`, and `failed_jobs` — are created automatically when you run `php artisan migrate`. No extra setup is required.
+</Note>
+
+## Getting started
+
+<Steps>
+
+<Step title="Verify your .env settings">
+
+Confirm that the queue and cache drivers are set to `database`:
+
+```ini
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+```
+
+These are the defaults in `.env.example`, so no changes are needed unless you overrode them.
+
+</Step>
+
+<Step title="Run migrations">
+
+The `jobs`, `job_batches`, and `failed_jobs` tables must exist before you start the worker:
+
+```bash
+php artisan migrate
+```
+
+See the [database guide](/guides/database) if you have not run migrations yet.
+
+</Step>
+
+<Step title="Start the queue worker">
+
+Start a worker that listens on the default queue:
+
+```bash
+php artisan queue:listen --tries=1
+```
+
+The worker will poll the `jobs` table continuously and process jobs as they arrive. Press `Ctrl+C` to stop it.
+
+</Step>
+
+</Steps>
+
+## The `composer dev` script
+
+During local development you do not need to start the queue worker manually. The `dev` script in `composer.json` starts the queue worker alongside the web server and Vite in a single terminal:
+
+```bash
+composer dev
+```
+
+This runs three processes concurrently:
+
+| Process | Command |
+|---|---|
+| Web server | `php artisan serve` |
+| Queue worker | `php artisan queue:listen --tries=1` |
+| Vite dev server | `npm run dev` |
+
+<Note>
+When you run `composer dev`, the queue worker starts automatically. You only need to start the worker separately in production or when running non-default queues.
+</Note>
+
+## Queue worker options
+
+You can customize the worker's behavior with the following flags:
+
+| Flag | Description |
+|---|---|
+| `--queue=name` | Process only jobs on the named queue. Comma-separate multiple names to set priority order (e.g. `--queue=high,default`). |
+| `--tries=1` | Maximum number of times a job is attempted before it is moved to `failed_jobs`. Set to `1` to fail immediately on error. |
+| `--timeout=60` | Maximum seconds a single job is allowed to run before the worker process is killed. |
+| `--sleep=3` | Seconds the worker sleeps between polling the database when the queue is empty. |
+| `--max-jobs=1000` | Stop the worker after processing this many jobs (useful with Supervisor restart). |
+
+### `queue:listen` vs `queue:work`
+
+`queue:listen` re-bootstraps the Laravel application before each job. This means code changes are picked up without restarting the worker — making it ideal for development.
+
+`queue:work` loads the application once and keeps it in memory, which is faster but requires a worker restart after code deployments. Use `queue:work` in production.
+
+## Failed jobs
+
+When a job exhausts its `--tries` attempts, Laravel writes a record to the `failed_jobs` table including the serialized payload and the full exception trace.
+
+### List failed jobs
+
+```bash
+php artisan queue:failed
+```
+
+### Retry a specific failed job
+
+```bash
+php artisan queue:retry <uuid>
+```
+
+### Retry all failed jobs
+
+```bash
+php artisan queue:retry all
+```
+
+### Delete a failed job
+
+```bash
+php artisan queue:forget <uuid>
+```
+
+### Flush all failed jobs
+
+```bash
+php artisan queue:flush
+```
+
+## Monitoring queue depth
+
+You can check how many jobs are pending in the database directly:
+
+```bash
+php artisan tinker
+```
+
+```php
+DB::table('jobs')->count();
+DB::table('failed_jobs')->count();
+```
+
+## When to dispatch a job vs. handle synchronously
+
+Use a queued job when the operation:
+
+- Sends an email or SMS
+- Calls a third-party API where latency is unpredictable
+- Processes or transforms uploaded files
+- Generates reports or aggregations over large datasets
+- Must retry on failure without blocking the user
+
+Handle synchronously (no queue) when the operation:
+
+- Is required to complete before returning an API response
+- Runs in milliseconds and never fails
+- Has no meaningful retry logic

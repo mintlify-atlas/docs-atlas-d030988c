@@ -1,0 +1,263 @@
+---
+title: 'Authentication'
+description: 'Register, log in, log out, and retrieve the current user with Sanctum personal access tokens.'
+---
+
+Hadat API uses [Laravel Sanctum 4.x](https://laravel.com/docs/sanctum) personal access tokens. You obtain a token by registering a new account or logging in with existing credentials. Include the token as a Bearer token in the `Authorization` header of every subsequent request.
+
+<Note>
+None of the authentication endpoints require an existing token. All other endpoints in the API do require one.
+</Note>
+
+---
+
+## POST /api/register
+
+Create a new user account. Returns a user object and an access token on success.
+
+### Request parameters
+
+<ParamField body="name" type="string" required>
+  The user's full name.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  A valid, unique email address. Must not already exist in the system.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account password. Minimum 8 characters. Stored as a bcrypt hash (12 rounds).
+</ParamField>
+
+<ParamField body="password_confirmation" type="string" required>
+  Must exactly match the `password` field.
+</ParamField>
+
+### Response — 201 Created
+
+<ResponseField name="user" type="object" required>
+  The newly created user.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="number">
+      Auto-incrementing integer primary key.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The user's full name.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="email_verified_at" type="string | null">
+      ISO 8601 timestamp of email verification. `null` if the email has not been verified.
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      ISO 8601 timestamp of account creation.
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      ISO 8601 timestamp of the most recent update.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="token" type="string" required>
+  The Sanctum personal access token. Include this value as `Authorization: Bearer <token>` in all subsequent requests.
+</ResponseField>
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:8000/api/register \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "password": "secret123",
+    "password_confirmation": "secret123"
+  }'
+```
+
+```json
+{
+  "user": {
+    "id": 1,
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "email_verified_at": null,
+    "created_at": "2026-03-10T23:49:38.000000Z",
+    "updated_at": "2026-03-10T23:49:38.000000Z"
+  },
+  "token": "1|abc123xyz456..."
+}
+```
+
+---
+
+## POST /api/login
+
+Authenticate with existing credentials and receive an access token.
+
+### Request parameters
+
+<ParamField body="email" type="string" required>
+  The registered email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account password.
+</ParamField>
+
+### Response — 200 OK
+
+<ResponseField name="user" type="object" required>
+  The authenticated user.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="number">
+      Auto-incrementing integer primary key.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The user's full name.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="email_verified_at" type="string | null">
+      ISO 8601 timestamp of email verification. `null` if unverified.
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      ISO 8601 timestamp of account creation.
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      ISO 8601 timestamp of the most recent update.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="token" type="string" required>
+  A new Sanctum personal access token.
+</ResponseField>
+
+### Response — 401 Unauthorized
+
+Returned when credentials do not match any account.
+
+```json
+{
+  "message": "Invalid credentials."
+}
+```
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:8000/api/login \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "email": "jane@example.com",
+    "password": "secret123"
+  }'
+```
+
+```json
+{
+  "user": {
+    "id": 1,
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "email_verified_at": null,
+    "created_at": "2026-03-10T23:49:38.000000Z",
+    "updated_at": "2026-03-10T23:49:38.000000Z"
+  },
+  "token": "2|def789ghi012..."
+}
+```
+
+---
+
+## POST /api/logout
+
+Revoke the current access token. The token is deleted from the `personal_access_tokens` table and cannot be used again.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>` — the token to revoke.
+</ParamField>
+
+### Response — 204 No Content
+
+No response body. The token has been deleted.
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:8000/api/logout \
+  --header 'Authorization: Bearer 2|def789ghi012...' \
+  --header 'Accept: application/json'
+```
+
+<Tip>
+Log out from all devices by iterating over all tokens for the user and deleting them. The Sanctum `tokens()` relationship gives you access to every issued token.
+</Tip>
+
+---
+
+## GET /api/user
+
+Retrieve the profile of the currently authenticated user.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Response — 200 OK
+
+<ResponseField name="id" type="number">
+  Auto-incrementing integer primary key.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The user's full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The user's email address.
+</ResponseField>
+
+<ResponseField name="email_verified_at" type="string | null">
+  ISO 8601 timestamp of email verification. `null` if unverified.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp of account creation.
+</ResponseField>
+
+<ResponseField name="updated_at" type="string">
+  ISO 8601 timestamp of the most recent update.
+</ResponseField>
+
+### Example
+
+```bash
+curl --request GET \
+  --url http://localhost:8000/api/user \
+  --header 'Authorization: Bearer 2|def789ghi012...' \
+  --header 'Accept: application/json'
+```
+
+```json
+{
+  "id": 1,
+  "name": "Jane Smith",
+  "email": "jane@example.com",
+  "email_verified_at": null,
+  "created_at": "2026-03-10T23:49:38.000000Z",
+  "updated_at": "2026-03-10T23:49:38.000000Z"
+}
+```

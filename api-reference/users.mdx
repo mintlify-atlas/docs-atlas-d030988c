@@ -1,0 +1,177 @@
+---
+title: 'Users'
+description: 'Retrieve and update the authenticated user profile.'
+---
+
+The Users API exposes endpoints for reading and updating the authenticated user's own profile. User management is scoped to the currently authenticated token — you can only read and modify your own account.
+
+## User model
+
+The `users` table is defined in `database/migrations/0001_01_01_000000_create_users_table.php`. The `App\Models\User` model exposes the following fields in API responses:
+
+<ResponseField name="id" type="integer">
+  Auto-incrementing integer primary key.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The user's full name. Mass-assignable.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The user's email address. Must be unique across all accounts. Mass-assignable.
+</ResponseField>
+
+<ResponseField name="email_verified_at" type="datetime | null">
+  Timestamp of when the user verified their email address. Cast to a datetime instance. `null` if unverified.
+</ResponseField>
+
+<ResponseField name="created_at" type="datetime">
+  Timestamp of account creation. Set automatically by Laravel.
+</ResponseField>
+
+<ResponseField name="updated_at" type="datetime">
+  Timestamp of the most recent record update. Set automatically by Laravel.
+</ResponseField>
+
+<Note>
+The `password` and `remember_token` fields are defined in the `$hidden` array on the `User` model and are **never** included in API responses or JSON serialisation.
+</Note>
+
+---
+
+## GET /api/user
+
+Retrieve the profile of the currently authenticated user.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Response — 200 OK
+
+<ResponseField name="id" type="integer">
+  Auto-incrementing integer primary key.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The user's full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The user's email address.
+</ResponseField>
+
+<ResponseField name="email_verified_at" type="string | null">
+  ISO 8601 datetime string. `null` if the email has not been verified.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 datetime string of account creation.
+</ResponseField>
+
+<ResponseField name="updated_at" type="string">
+  ISO 8601 datetime string of the most recent update.
+</ResponseField>
+
+### Example
+
+```bash
+curl --request GET \
+  --url http://localhost:8000/api/user \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Accept: application/json'
+```
+
+```json
+{
+  "id": 1,
+  "name": "Jane Smith",
+  "email": "jane@example.com",
+  "email_verified_at": null,
+  "created_at": "2026-03-10T23:49:38.000000Z",
+  "updated_at": "2026-03-10T23:49:38.000000Z"
+}
+```
+
+---
+
+## PUT /api/user
+
+Update the authenticated user's profile. All fields are optional — only the fields you include are updated.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Request parameters
+
+<ParamField body="name" type="string">
+  Updated full name.
+</ParamField>
+
+<ParamField body="email" type="string">
+  Updated email address. Must be a valid format and unique across all accounts.
+</ParamField>
+
+<ParamField body="password" type="string">
+  New password. Minimum 8 characters. When provided, `password_confirmation` is also required.
+</ParamField>
+
+<ParamField body="password_confirmation" type="string">
+  Must exactly match the `password` field. Required only when `password` is present.
+</ParamField>
+
+### Response — 200 OK
+
+<ResponseField name="id" type="integer">
+  The user's ID.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The updated full name.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The updated email address.
+</ResponseField>
+
+<ResponseField name="email_verified_at" type="string | null">
+  ISO 8601 datetime string. `null` if unverified.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 datetime string of account creation.
+</ResponseField>
+
+<ResponseField name="updated_at" type="string">
+  ISO 8601 datetime string reflecting the update just performed.
+</ResponseField>
+
+### Example
+
+```bash
+curl --request PUT \
+  --url http://localhost:8000/api/user \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "name": "Jane Doe",
+    "email": "janedoe@example.com"
+  }'
+```
+
+```json
+{
+  "id": 1,
+  "name": "Jane Doe",
+  "email": "janedoe@example.com",
+  "email_verified_at": null,
+  "created_at": "2026-03-10T23:49:38.000000Z",
+  "updated_at": "2026-03-14T10:22:05.000000Z"
+}
+```

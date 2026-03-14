@@ -1,0 +1,246 @@
+---
+title: 'Authentication'
+description: 'How Hadat uses Laravel Sanctum personal access tokens — from issuing tokens on login to making authenticated requests and revoking tokens on logout.'
+keywords: ['authentication', 'sanctum', 'bearer token', 'personal access token', 'login', 'logout', 'token abilities']
+---
+
+Hadat authenticates API requests with **Laravel Sanctum 4.3** personal access tokens. You register or log in, receive a plain-text token, and include that token in the `Authorization` header of every subsequent request.
+
+## How Sanctum works
+
+When you log in, Sanctum creates a row in the `personal_access_tokens` table and returns the plain-text token to you **once**. Sanctum stores only a SHA-256 hash of the token — it cannot recover the plain text later. If you lose the token you must generate a new one.
+
+On every protected request, Sanctum extracts the `Bearer` token from the `Authorization` header, hashes it, and looks up the matching row. If the row exists and the token has not expired, the request is authenticated as the associated user.
+
+## Token storage schema
+
+The `personal_access_tokens` table is created by `database/migrations/2026_03_10_234938_create_personal_access_tokens_table.php`:
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | bigint (PK) | Auto-incrementing primary key |
+| `tokenable_type` | string | Polymorphic model class (e.g., `App\Models\User`) |
+| `tokenable_id` | bigint | ID of the owning model instance |
+| `name` | text | Human-readable token name (e.g., `"auth_token"`) |
+| `token` | string(64), unique | SHA-256 hash of the plain-text token |
+| `abilities` | text, nullable | JSON array of granted abilities (e.g., `["*"]`) |
+| `last_used_at` | timestamp, nullable | When the token was last used |
+| `expires_at` | timestamp, nullable, indexed | When the token expires; `null` means no expiry |
+| `created_at` / `updated_at` | timestamps | Standard Eloquent timestamps |
+
+## Token issuance flow
+
+<Steps>
+  <Step title="Register a new account">
+    Send your name, email, and password to `POST /api/register`. The API creates a `User` record and returns a token immediately.
+  </Step>
+  <Step title="Or log in to an existing account">
+    Send your email and password to `POST /api/login`. The API validates your credentials and returns a new token.
+  </Step>
+  <Step title="Store the token securely">
+    Save the `token` value from the response. You will not be able to retrieve it again. Use a secure storage mechanism appropriate for your client (e.g., an HTTP-only cookie for web apps, the OS keychain for mobile apps).
+  </Step>
+  <Step title="Send the token with every request">
+    Add the header `Authorization: Bearer {your_token}` to all requests that require authentication.
+  </Step>
+  <Step title="Revoke the token on logout">
+    Call `POST /api/logout` with your token. The API deletes the token row from `personal_access_tokens`, immediately invalidating it.
+  </Step>
+</Steps>
+
+## API examples
+
+<Tabs>
+  <Tab title="curl">
+
+**Register**
+
+```bash
+curl -X POST https://your-app.test/api/register \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "password": "secret123",
+    "password_confirmation": "secret123"
+  }'
+```
+
+**Login**
+
+```bash
+curl -X POST https://your-app.test/api/login \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "ada@example.com",
+    "password": "secret123"
+  }'
+```
+
+Both endpoints return a response like:
+
+```json
+{
+  "user": {
+    "id": 1,
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "created_at": "2026-03-14T10:00:00.000000Z",
+    "updated_at": "2026-03-14T10:00:00.000000Z"
+  },
+  "token": "1|abc123plainTextTokenValue"
+}
+```
+
+**Authenticated request**
+
+```bash
+curl -X GET https://your-app.test/api/user \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue"
+```
+
+**Logout**
+
+```bash
+curl -X POST https://your-app.test/api/logout \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer 1|abc123plainTextTokenValue"
+```
+
+  </Tab>
+  <Tab title="PHP">
+
+**Register**
+
+```php
+$response = Http::post('https://your-app.test/api/register', [
+    'name'                  => 'Ada Lovelace',
+    'email'                 => 'ada@example.com',
+    'password'              => 'secret123',
+    'password_confirmation' => 'secret123',
+]);
+
+$token = $response->json('token');
+```
+
+**Login**
+
+```php
+$response = Http::post('https://your-app.test/api/login', [
+    'email'    => 'ada@example.com',
+    'password' => 'secret123',
+]);
+
+$token = $response->json('token');
+```
+
+**Authenticated request**
+
+```php
+$response = Http::withToken($token)
+    ->get('https://your-app.test/api/user');
+
+$user = $response->json();
+```
+
+**Logout**
+
+```php
+Http::withToken($token)
+    ->post('https://your-app.test/api/logout');
+```
+
+  </Tab>
+</Tabs>
+
+<Warning>
+The plain-text token is returned only once at the moment of issuance. Store it immediately and securely. If you lose it, you must log in again to obtain a new token.
+</Warning>
+
+## Token abilities (scopes)
+
+When creating a token programmatically, you can restrict what it is allowed to do by passing an array of ability strings:
+
+```php
+$token = $user->createToken('mobile-app', ['events:read', 'events:write']);
+```
+
+The abilities are stored as a JSON array in the `abilities` column. On a protected route you can check whether the current token has a specific ability:
+
+```php
+if ($request->user()->tokenCan('events:write')) {
+    // proceed
+}
+```
+
+Tokens issued via the login endpoint receive the `["*"]` wildcard ability by default, meaning they are unrestricted.
+
+<Note>
+Abilities are additive — a token can only do what its ability list explicitly permits (or everything, if the list contains `"*"`).
+</Note>
+
+## Token expiry
+
+By default, `expiration` is `null` in `config/sanctum.php`, meaning tokens never expire automatically. You can change this in two ways:
+
+**Global expiry** — set `expiration` (in minutes) in `config/sanctum.php`:
+
+```php
+'expiration' => 60 * 24 * 30, // 30 days
+```
+
+**Per-token expiry** — pass an `ExpiresAt` value when creating a token:
+
+```php
+$token = $user->createToken(
+    name: 'api-token',
+    expiresAt: now()->addDays(30)
+);
+```
+
+Expired tokens are rejected by Sanctum and can be pruned with:
+
+```bash
+php artisan sanctum:prune-expired --hours=24
+```
+
+## Token prefix
+
+The `token_prefix` option in `config/sanctum.php` is read from `SANCTUM_TOKEN_PREFIX` in `.env`:
+
+```php
+'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
+```
+
+Setting a prefix (e.g., `hadat_`) causes all issued tokens to begin with that string. Tools such as GitHub secret scanning recognise prefixed tokens and can alert you if one is accidentally committed.
+
+## Token revocation
+
+Call `POST /api/logout` to delete the current token. To revoke **all** tokens for a user (e.g., a "sign out everywhere" feature):
+
+```php
+$user->tokens()->delete();
+```
+
+## Stateful vs stateless authentication
+
+Sanctum supports two distinct authentication strategies:
+
+| Strategy | How it works | Best for |
+|---|---|---|
+| **Token-based (stateless)** | Plain-text token in `Authorization: Bearer` header | Mobile apps, third-party API clients, server-to-server |
+| **Cookie-based (stateful)** | Session cookie managed by the browser | SPAs served from the same domain as the API |
+
+Hadat's API uses token-based authentication. Cookie-based authentication is available for SPAs by configuring `SANCTUM_STATEFUL_DOMAINS` and using the `sanctum` middleware group. The stateful domain list in `config/sanctum.php` defaults to `localhost`, `127.0.0.1`, and the current application URL.
+
+## Security best practices
+
+- **Use HTTPS in production.** Bearer tokens transmitted over plain HTTP are visible to anyone on the network.
+- **Set an expiry.** Long-lived tokens increase the blast radius if they are leaked. Use the `expiration` config or per-token `expiresAt` values.
+- **Use minimal abilities.** Issue tokens with only the abilities they need rather than the `*` wildcard.
+- **Rotate tokens regularly.** Build a token rotation mechanism into your client: request a new token and immediately revoke the old one.
+- **Prune expired tokens.** Schedule `php artisan sanctum:prune-expired` to keep the `personal_access_tokens` table clean.
+- **Set a token prefix.** Configure `SANCTUM_TOKEN_PREFIX` to enable secret-scanning tools to detect leaked tokens in code repositories.

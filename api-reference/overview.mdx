@@ -1,0 +1,165 @@
+---
+title: 'API overview'
+description: 'Base URL, request format, response structure, status codes, and conventions for the Hadat API.'
+---
+
+The Hadat API is a RESTful HTTP API. All requests and responses use JSON. Authentication is handled via [Laravel Sanctum 4.x](https://laravel.com/docs/sanctum) personal access tokens.
+
+## Base URL
+
+The API is served from the same host as your Laravel application. In development, the default base URL is:
+
+```
+http://localhost:8000
+```
+
+This corresponds to the `APP_URL` value in your `.env` file. In production, replace this with your deployed application URL.
+
+<Tip>
+Set `APP_URL` in your `.env` to match your actual host and port. Sanctum uses this value to derive stateful domains automatically.
+</Tip>
+
+## Versioning
+
+The current API does not use a version prefix in the URL path. All endpoints are available directly under `/api/`. When breaking changes are introduced in future versions, a version prefix such as `/api/v2/` will be added and prior versions will remain available during a deprecation window.
+
+## Content type
+
+All requests that include a body must send `Content-Type: application/json`. All responses are returned with `Content-Type: application/json`.
+
+```bash
+Content-Type: application/json
+Accept: application/json
+```
+
+<Note>
+Always include `Accept: application/json` in your request headers. Without it, Laravel may return HTML error pages instead of JSON error responses.
+</Note>
+
+## Authentication
+
+Protected endpoints require a Bearer token in the `Authorization` header. You obtain a token by registering or logging in.
+
+```bash
+Authorization: Bearer <your-token>
+```
+
+Tokens are issued as Sanctum personal access tokens and stored in the `personal_access_tokens` table. They do not expire by default (`expiration: null` in `config/sanctum.php`), but you can revoke them by calling `POST /api/logout`.
+
+## Request format
+
+| Method | Parameter location |
+|--------|-------------------|
+| `GET` | Query string (`?page=1&per_page=15`) |
+| `POST` | JSON request body |
+| `PUT` / `PATCH` | JSON request body |
+| `DELETE` | No body required |
+
+## Response format
+
+Every response returns a JSON object. Resource responses wrap the primary data in a top-level key matching the resource name (for example, `user` or `event`). Paginated list responses follow Laravel's default pagination envelope.
+
+**Single resource example:**
+
+```json
+{
+  "user": {
+    "id": 1,
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "email_verified_at": null,
+    "created_at": "2026-03-10T23:49:38.000000Z",
+    "updated_at": "2026-03-10T23:49:38.000000Z"
+  },
+  "token": "1|abc123..."
+}
+```
+
+**Paginated list example:**
+
+```json
+{
+  "data": [
+    { "id": 1, "title": "Conference 2026", "..." : "..." }
+  ],
+  "links": {
+    "first": "http://localhost:8000/api/events?page=1",
+    "last": "http://localhost:8000/api/events?page=5",
+    "prev": null,
+    "next": "http://localhost:8000/api/events?page=2"
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 5,
+    "per_page": 15,
+    "to": 15,
+    "total": 72
+  }
+}
+```
+
+## HTTP status codes
+
+| Code | Name | When it is returned |
+|------|------|--------------------|
+| `200` | OK | Request succeeded; body contains the result |
+| `201` | Created | Resource was created; body contains the new resource |
+| `204` | No Content | Request succeeded; no response body (e.g. logout, delete) |
+| `400` | Bad Request | Malformed request syntax or invalid parameters |
+| `401` | Unauthorized | Missing or invalid authentication token |
+| `403` | Forbidden | Authenticated but not permitted to access the resource |
+| `404` | Not Found | Resource does not exist |
+| `422` | Unprocessable Entity | Validation failed; body contains field-level error messages |
+| `500` | Internal Server Error | Unexpected server-side error |
+
+## Error response format
+
+Validation errors (`422`) and general errors return a consistent JSON body:
+
+```json
+{
+  "message": "The given data was invalid.",
+  "errors": {
+    "email": ["The email field is required."],
+    "password": ["The password must be at least 8 characters."]
+  }
+}
+```
+
+Unauthenticated requests (`401`) return:
+
+```json
+{
+  "message": "Unauthenticated."
+}
+```
+
+Not found responses (`404`) return:
+
+```json
+{
+  "message": "No query results for model [App\\Models\\Event] 999."
+}
+```
+
+## Rate limiting
+
+The API applies Laravel's default rate limiter to all `/api/*` routes. By default this allows **60 requests per minute** per authenticated user (or per IP address for unauthenticated requests). When the limit is exceeded the API responds with `429 Too Many Requests` and a `Retry-After` header.
+
+## CORS and stateful domains
+
+Cross-origin requests from browser-based SPAs are supported. Sanctum's stateful domain list controls which origins may use cookie-based session authentication. The default stateful domains are:
+
+- `localhost`
+- `localhost:3000`
+- `127.0.0.1`
+- `127.0.0.1:8000`
+- `::1`
+- The value of `APP_URL` (including port if non-standard)
+
+You can extend this list by setting a comma-separated `SANCTUM_STATEFUL_DOMAINS` value in your `.env`. Token-based (Bearer) authentication works for any origin without additional CORS configuration.
+
+<Note>
+For production deployments, set `SANCTUM_STATEFUL_DOMAINS` to include your frontend's domain so that session cookies are accepted correctly.
+</Note>

@@ -1,0 +1,443 @@
+---
+title: 'Events'
+description: 'Create, list, retrieve, update, and delete events — the core resource of the Hadat platform.'
+---
+
+Events are the primary resource managed by the Hadat API. An event represents a scheduled occurrence with a title, dates, optional location, and a capacity limit. Each event is owned by the authenticated user who created it.
+
+<Note>
+All events endpoints require a valid Bearer token. Include `Authorization: Bearer <token>` in every request.
+</Note>
+
+## Event object
+
+The following fields are returned in event responses:
+
+<ResponseField name="id" type="integer">
+  Auto-incrementing integer primary key.
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  The event title.
+</ResponseField>
+
+<ResponseField name="description" type="string | null">
+  Optional long-form description of the event.
+</ResponseField>
+
+<ResponseField name="start_date" type="string">
+  ISO 8601 datetime string for when the event begins.
+</ResponseField>
+
+<ResponseField name="end_date" type="string | null">
+  ISO 8601 datetime string for when the event ends. `null` if not specified.
+</ResponseField>
+
+<ResponseField name="location" type="string | null">
+  Optional venue or address for the event.
+</ResponseField>
+
+<ResponseField name="capacity" type="integer | null">
+  Maximum number of attendees. `null` means unlimited.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Publication status. One of `draft`, `published`, or `cancelled`.
+</ResponseField>
+
+<ResponseField name="user_id" type="integer">
+  The ID of the user who owns the event.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 datetime string of when the event was created.
+</ResponseField>
+
+<ResponseField name="updated_at" type="string">
+  ISO 8601 datetime string of the most recent update.
+</ResponseField>
+
+---
+
+## GET /api/events
+
+Retrieve a paginated list of events visible to the authenticated user.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Query parameters
+
+<ParamField query="page" type="integer" default="1">
+  Page number to retrieve.
+</ParamField>
+
+<ParamField query="per_page" type="integer" default="15">
+  Number of events per page.
+</ParamField>
+
+### Response — 200 OK
+
+<ResponseField name="data" type="object[]">
+  Array of event objects for the current page.
+  <Expandable title="event properties">
+    <ResponseField name="id" type="integer">Event ID.</ResponseField>
+    <ResponseField name="title" type="string">Event title.</ResponseField>
+    <ResponseField name="description" type="string | null">Event description.</ResponseField>
+    <ResponseField name="start_date" type="string">ISO 8601 start datetime.</ResponseField>
+    <ResponseField name="end_date" type="string | null">ISO 8601 end datetime.</ResponseField>
+    <ResponseField name="location" type="string | null">Event location.</ResponseField>
+    <ResponseField name="capacity" type="integer | null">Maximum attendees.</ResponseField>
+    <ResponseField name="status" type="string">One of `draft`, `published`, `cancelled`.</ResponseField>
+    <ResponseField name="user_id" type="integer">Owner user ID.</ResponseField>
+    <ResponseField name="created_at" type="string">Creation timestamp.</ResponseField>
+    <ResponseField name="updated_at" type="string">Last updated timestamp.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="links" type="object">
+  Pagination links.
+  <Expandable title="links properties">
+    <ResponseField name="first" type="string">URL for the first page.</ResponseField>
+    <ResponseField name="last" type="string">URL for the last page.</ResponseField>
+    <ResponseField name="prev" type="string | null">URL for the previous page. `null` on the first page.</ResponseField>
+    <ResponseField name="next" type="string | null">URL for the next page. `null` on the last page.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="meta" type="object">
+  Pagination metadata.
+  <Expandable title="meta properties">
+    <ResponseField name="current_page" type="integer">The current page number.</ResponseField>
+    <ResponseField name="from" type="integer">Index of the first item on this page.</ResponseField>
+    <ResponseField name="last_page" type="integer">Total number of pages.</ResponseField>
+    <ResponseField name="per_page" type="integer">Items per page.</ResponseField>
+    <ResponseField name="to" type="integer">Index of the last item on this page.</ResponseField>
+    <ResponseField name="total" type="integer">Total number of events across all pages.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl --request GET \
+  --url 'http://localhost:8000/api/events?page=1&per_page=15' \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Accept: application/json'
+```
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "title": "Laravel Conference 2026",
+      "description": "Annual Laravel community conference.",
+      "start_date": "2026-06-15T09:00:00.000000Z",
+      "end_date": "2026-06-16T18:00:00.000000Z",
+      "location": "Amsterdam, Netherlands",
+      "capacity": 500,
+      "status": "published",
+      "user_id": 1,
+      "created_at": "2026-03-10T23:49:38.000000Z",
+      "updated_at": "2026-03-10T23:49:38.000000Z"
+    }
+  ],
+  "links": {
+    "first": "http://localhost:8000/api/events?page=1",
+    "last": "http://localhost:8000/api/events?page=1",
+    "prev": null,
+    "next": null
+  },
+  "meta": {
+    "current_page": 1,
+    "from": 1,
+    "last_page": 1,
+    "per_page": 15,
+    "to": 1,
+    "total": 1
+  }
+}
+```
+
+---
+
+## POST /api/events
+
+Create a new event owned by the authenticated user.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Request parameters
+
+<ParamField body="title" type="string" required>
+  The event title.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Optional long-form description.
+</ParamField>
+
+<ParamField body="start_date" type="string" required>
+  ISO 8601 datetime string for when the event begins. Example: `2026-06-15T09:00:00Z`.
+</ParamField>
+
+<ParamField body="end_date" type="string">
+  ISO 8601 datetime string for when the event ends. Must be after `start_date` if provided.
+</ParamField>
+
+<ParamField body="location" type="string">
+  Optional venue name or address.
+</ParamField>
+
+<ParamField body="capacity" type="integer">
+  Optional maximum attendee count. Omit for unlimited capacity.
+</ParamField>
+
+<ParamField body="status" type="string" default="draft">
+  Publication status. One of `draft`, `published`, or `cancelled`.
+</ParamField>
+
+### Response — 201 Created
+
+Returns the newly created event object. See [Event object](#event-object) for the full field list.
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:8000/api/events \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "title": "Laravel Conference 2026",
+    "description": "Annual Laravel community conference.",
+    "start_date": "2026-06-15T09:00:00Z",
+    "end_date": "2026-06-16T18:00:00Z",
+    "location": "Amsterdam, Netherlands",
+    "capacity": 500,
+    "status": "draft"
+  }'
+```
+
+```json
+{
+  "id": 1,
+  "title": "Laravel Conference 2026",
+  "description": "Annual Laravel community conference.",
+  "start_date": "2026-06-15T09:00:00.000000Z",
+  "end_date": "2026-06-16T18:00:00.000000Z",
+  "location": "Amsterdam, Netherlands",
+  "capacity": 500,
+  "status": "draft",
+  "user_id": 1,
+  "created_at": "2026-03-14T10:30:00.000000Z",
+  "updated_at": "2026-03-14T10:30:00.000000Z"
+}
+```
+
+---
+
+## GET /api/events/{id}
+
+Retrieve a single event by its ID.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>`
+</ParamField>
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The numeric ID of the event to retrieve.
+</ParamField>
+
+### Response — 200 OK
+
+Returns the event object. See [Event object](#event-object) for the full field list.
+
+### Response — 404 Not Found
+
+Returned when no event with the given ID exists.
+
+```json
+{
+  "message": "No query results for model [App\\Models\\Event] 999."
+}
+```
+
+### Example
+
+```bash
+curl --request GET \
+  --url http://localhost:8000/api/events/1 \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Accept: application/json'
+```
+
+```json
+{
+  "id": 1,
+  "title": "Laravel Conference 2026",
+  "description": "Annual Laravel community conference.",
+  "start_date": "2026-06-15T09:00:00.000000Z",
+  "end_date": "2026-06-16T18:00:00.000000Z",
+  "location": "Amsterdam, Netherlands",
+  "capacity": 500,
+  "status": "published",
+  "user_id": 1,
+  "created_at": "2026-03-10T23:49:38.000000Z",
+  "updated_at": "2026-03-10T23:49:38.000000Z"
+}
+```
+
+---
+
+## PUT /api/events/{id}
+
+Update an existing event. All body fields are optional — only the fields you include are changed.
+
+<Warning>
+Only the user who created the event can update it. Requests from other authenticated users return `403 Forbidden`.
+</Warning>
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>` — must belong to the event owner.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The numeric ID of the event to update.
+</ParamField>
+
+### Request parameters
+
+<ParamField body="title" type="string">
+  Updated event title.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Updated description.
+</ParamField>
+
+<ParamField body="start_date" type="string">
+  Updated ISO 8601 start datetime.
+</ParamField>
+
+<ParamField body="end_date" type="string">
+  Updated ISO 8601 end datetime.
+</ParamField>
+
+<ParamField body="location" type="string">
+  Updated location.
+</ParamField>
+
+<ParamField body="capacity" type="integer">
+  Updated attendee capacity.
+</ParamField>
+
+<ParamField body="status" type="string">
+  Updated status. One of `draft`, `published`, or `cancelled`.
+</ParamField>
+
+### Response — 200 OK
+
+Returns the updated event object. See [Event object](#event-object) for the full field list.
+
+### Response — 403 Forbidden
+
+Returned when the authenticated user is not the owner of the event.
+
+```json
+{
+  "message": "This action is unauthorized."
+}
+```
+
+### Example
+
+```bash
+curl --request PUT \
+  --url http://localhost:8000/api/events/1 \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json' \
+  --data '{
+    "status": "published",
+    "capacity": 600
+  }'
+```
+
+```json
+{
+  "id": 1,
+  "title": "Laravel Conference 2026",
+  "description": "Annual Laravel community conference.",
+  "start_date": "2026-06-15T09:00:00.000000Z",
+  "end_date": "2026-06-16T18:00:00.000000Z",
+  "location": "Amsterdam, Netherlands",
+  "capacity": 600,
+  "status": "published",
+  "user_id": 1,
+  "created_at": "2026-03-10T23:49:38.000000Z",
+  "updated_at": "2026-03-14T11:05:22.000000Z"
+}
+```
+
+---
+
+## DELETE /api/events/{id}
+
+Permanently delete an event. This action cannot be undone.
+
+<Warning>
+Only the user who created the event can delete it. Requests from other authenticated users return `403 Forbidden`.
+</Warning>
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  `Bearer <token>` — must belong to the event owner.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The numeric ID of the event to delete.
+</ParamField>
+
+### Response — 204 No Content
+
+No response body. The event has been permanently deleted.
+
+### Response — 403 Forbidden
+
+Returned when the authenticated user is not the owner of the event.
+
+```json
+{
+  "message": "This action is unauthorized."
+}
+```
+
+### Example
+
+```bash
+curl --request DELETE \
+  --url http://localhost:8000/api/events/1 \
+  --header 'Authorization: Bearer 1|abc123xyz456...' \
+  --header 'Accept: application/json'
+```

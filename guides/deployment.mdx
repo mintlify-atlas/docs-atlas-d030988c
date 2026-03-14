@@ -1,0 +1,313 @@
+---
+title: "Deployment"
+description: "Deploy Hadat API to a production server with Nginx or Apache, optimized configuration, and a supervised queue worker."
+keywords: ["deployment", "production", "nginx", "supervisor", "laravel", "hadat"]
+---
+
+This guide walks you through deploying Hadat API to a Linux server running Nginx or Apache. Follow every step — skipping optimization steps is a common source of production issues.
+
+## Server requirements
+
+| Requirement | Minimum version |
+|---|---|
+| PHP | 8.2 (with `mbstring`, `pdo_mysql`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`, `fileinfo` extensions) |
+| MySQL | 8.x |
+| Composer | 2.x |
+| Node.js | 18 LTS or higher (for building front-end assets) |
+| Web server | Nginx 1.18+ or Apache 2.4+ |
+
+## Deploy the application
+
+<Steps>
+
+<Step title="Clone the repository">
+
+```bash
+git clone https://github.com/your-org/hadat-api.git /var/www/hadat
+cd /var/www/hadat
+```
+
+</Step>
+
+<Step title="Install PHP dependencies">
+
+Install only production dependencies and generate an optimized class map:
+
+```bash
+composer install --optimize-autoloader --no-dev
+```
+
+</Step>
+
+<Step title="Install and build front-end assets">
+
+```bash
+npm install
+npm run build
+```
+
+</Step>
+
+<Step title="Configure the environment">
+
+Copy the example file and edit it for production:
+
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+Then open `.env` and set the following production values:
+
+```ini
+APP_NAME=Hadat
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://api.hadat.io
+
+DB_CONNECTION=mysql
+DB_HOST=your-db-host
+DB_PORT=3306
+DB_DATABASE=hadat
+DB_USERNAME=hadat_user
+DB_PASSWORD=strong-random-password
+
+SESSION_DRIVER=database
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.mailprovider.com
+MAIL_PORT=587
+MAIL_USERNAME=your@email.com
+MAIL_PASSWORD=your-smtp-password
+MAIL_FROM_ADDRESS=no-reply@hadat.io
+MAIL_FROM_NAME=Hadat
+```
+
+<Warning>
+Set `APP_DEBUG=false` in production. When `APP_DEBUG=true`, Laravel displays full exception stack traces — including environment variables and database credentials — to anyone who triggers an error.
+</Warning>
+
+</Step>
+
+<Step title="Run database migrations">
+
+The `--force` flag is required to run migrations in production (Laravel otherwise refuses to run destructive operations without it):
+
+```bash
+php artisan migrate --force
+```
+
+</Step>
+
+<Step title="Create the storage symlink">
+
+Link the `storage/app/public` directory into `public/storage` so uploaded files are web-accessible:
+
+```bash
+php artisan storage:link
+```
+
+</Step>
+
+<Step title="Cache configuration, routes, and views">
+
+Pre-compile all configuration, route definitions, and Blade views into single cached files for maximum performance:
+
+```bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+<Note>
+After running these cache commands, any changes to `.env` or route/view files will not take effect until you re-run the corresponding cache command. Clear caches with `php artisan optimize:clear`.
+</Note>
+
+</Step>
+
+<Step title="Set file permissions">
+
+The web server process (typically `www-data`) must be able to write to the `storage` and `bootstrap/cache` directories:
+
+```bash
+chown -R www-data:www-data /var/www/hadat/storage
+chown -R www-data:www-data /var/www/hadat/bootstrap/cache
+chmod -R 775 /var/www/hadat/storage
+chmod -R 775 /var/www/hadat/bootstrap/cache
+```
+
+</Step>
+
+<Step title="Configure the web server">
+
+See the [web server configuration](#web-server-configuration) section below for Nginx and Apache examples.
+
+</Step>
+
+<Step title="Start the queue worker as a daemon">
+
+See the [queue worker in production](#queue-worker-in-production) section below.
+
+</Step>
+
+</Steps>
+
+## Web server configuration
+
+### Nginx
+
+Create a new server block. The document root must point to the `public/` directory inside the project:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name api.hadat.io;
+    root /var/www/hadat/public;
+
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header X-Content-Type-Options "nosniff";
+
+    index index.php;
+
+    charset utf-8;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    error_page 404 /index.php;
+
+    location ~ \.php$ {
+        fastcgi_pass unix:/var/run/php/php8.2-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        include fastcgi_params;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
+```
+
+After creating the file, enable it and reload Nginx:
+
+```bash
+ln -s /etc/nginx/sites-available/hadat /etc/nginx/sites-enabled/hadat
+nginx -t
+systemctl reload nginx
+```
+
+### Apache
+
+Laravel ships with a `public/.htaccess` file that handles URL rewriting. Enable `mod_rewrite` and point the `DocumentRoot` to the `public/` directory:
+
+```apache
+<VirtualHost *:80>
+    ServerName api.hadat.io
+    DocumentRoot /var/www/hadat/public
+
+    <Directory /var/www/hadat/public>
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/hadat-error.log
+    CustomLog ${APACHE_LOG_DIR}/hadat-access.log combined
+</VirtualHost>
+```
+
+```bash
+a2enmod rewrite
+a2ensite hadat
+systemctl reload apache2
+```
+
+## Queue worker in production
+
+In production you should run `queue:work` (not `queue:listen`) and manage it with [Supervisor](http://supervisord.org/) so it restarts automatically if it crashes.
+
+### Install Supervisor
+
+```bash
+apt-get install supervisor
+```
+
+### Create a Supervisor configuration
+
+Create the file `/etc/supervisor/conf.d/hadat-worker.conf`:
+
+```ini
+[program:hadat-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/hadat/artisan queue:work --tries=3 --timeout=90
+autostart=true
+autorestart=true
+stoponerror=true
+user=www-data
+numprocs=2
+redirect_stderr=true
+stdout_logfile=/var/www/hadat/storage/logs/worker.log
+stopwaitsecs=3600
+```
+
+This configuration starts two worker processes. Adjust `numprocs` based on your server's CPU count and expected queue depth.
+
+### Activate the configuration
+
+```bash
+supervisorctl reread
+supervisorctl update
+supervisorctl start hadat-worker:*
+```
+
+### Restart workers after a deployment
+
+After deploying new code, restart the workers so they pick up the updated application:
+
+```bash
+supervisorctl restart hadat-worker:*
+```
+
+<Note>
+Alternatively, use `php artisan queue:restart` to signal running workers to stop gracefully after finishing their current job. Supervisor then restarts them automatically.
+</Note>
+
+## HTTPS and SSL
+
+Serving over HTTPS is required in production. The recommended approach is to use [Certbot](https://certbot.eff.org/) with Let's Encrypt:
+
+```bash
+apt-get install certbot python3-certbot-nginx
+certbot --nginx -d api.hadat.io
+```
+
+Certbot modifies your Nginx config automatically to redirect HTTP to HTTPS and install the certificate.
+
+Once your site runs over HTTPS, update your `.env`:
+
+```ini
+APP_URL=https://api.hadat.io
+SESSION_SECURE_COOKIE=true
+```
+
+## Deployment checklist
+
+Use this checklist for every production deployment:
+
+- [ ] `git pull` latest code
+- [ ] `composer install --optimize-autoloader --no-dev`
+- [ ] `npm run build`
+- [ ] `php artisan migrate --force`
+- [ ] `php artisan config:cache`
+- [ ] `php artisan route:cache`
+- [ ] `php artisan view:cache`
+- [ ] `supervisorctl restart hadat-worker:*`
+- [ ] Verify `APP_DEBUG=false` in `.env`
+- [ ] Check `storage/` and `bootstrap/cache/` are writable by `www-data`
